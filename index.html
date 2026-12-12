@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d4ed8">
+<title>흔들어라! 게이지 챌린지</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --card: #151c33;
+    --line: #26304f;
+    --text: #eef2ff;
+    --muted: #9aa6c7;
+    --accent: #38bdf8;
+    --accent2: #22c55e;
+    --warn: #f59e0b;
+    --bad: #f43f5e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: radial-gradient(1200px 600px at 50% -10%, #1e2b5c 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    display: flex;
+    justify-content: center;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+    -webkit-tap-highlight-color: transparent;
+  }
+  main { width: 100%; max-width: 420px; }
+  h1 { margin: 8px 0 4px; font-size: 28px; letter-spacing: -0.5px; text-align: center; }
+  .lead { margin: 0 0 18px; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.5; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 18px;
+  }
+  .hud { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  .hud .label { color: var(--muted); font-size: 12px; }
+  .hud .big { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .time.low { color: var(--bad); }
+
+  .gauge {
+    position: relative;
+    height: 34px;
+    background: #0d1330;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 999px;
+    transition: width 0.12s ease-out;
+  }
+  .gauge.bump { animation: bump 0.12s ease-out; }
+  @keyframes bump { 50% { transform: scale(1.02); } }
+
+  .status { margin: 12px 0 0; min-height: 20px; font-size: 13px; color: var(--muted); text-align: center; }
+
+  button {
+    font: inherit;
+    border: 0;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .btn {
+    width: 100%;
+    margin-top: 14px;
+    padding: 16px;
+    border-radius: 16px;
+    font-size: 18px;
+    font-weight: 700;
+    color: #04121f;
+    background: var(--accent);
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn.green { background: var(--accent2); }
+  .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); font-size: 15px; padding: 12px; }
+  .btn:focus-visible, .btn.ghost:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .tap { padding: 26px 16px; font-size: 22px; }
+  [hidden] { display: none !important; }
+
+  .result { margin-top: 16px; }
+  .result h2 { margin: 0 0 6px; font-size: 20px; }
+  .result p { margin: 0 0 10px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  .result.fail h2 { color: var(--warn); }
+  .result.win h2 { color: var(--accent2); }
+  textarea {
+    width: 100%;
+    min-height: 118px;
+    resize: none;
+    background: #0d1330;
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px;
+    font: 13px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  .best { margin-top: 12px; text-align: center; font-size: 12px; color: var(--muted); }
+  .foot { margin-top: 14px; text-align: center; font-size: 11px; color: #6b7699; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fill { transition: none; }
+    .gauge.bump { animation: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>흔들어라! 📳</h1>
+  <p class="lead">폰을 흔들어 <b>10초 안에</b> 게이지를 100%로 채우세요.<br>센서가 안 되면 아래 버튼을 눌러도 돼요.</p>
+
+  <section class="card" aria-label="게임">
+    <div class="hud">
+      <div>
+        <div class="label">게이지</div>
+        <div class="big"><span id="pct">0</span>%</div>
+      </div>
+      <div style="text-align:right">
+        <div class="label">남은 시간</div>
+        <div class="big time" id="time">10.0</div>
+      </div>
+    </div>
+
+    <div class="gauge" id="gauge" role="progressbar" aria-label="흔들기 게이지" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="fill" id="fill"></div>
+    </div>
+
+    <p class="status" id="status" aria-live="polite">시작을 누르면 센서 권한을 물어볼 수 있어요.</p>
+
+    <button type="button" class="btn" id="start">시작하기</button>
+    <button type="button" class="btn green tap" id="tap" hidden>👋 흔들기 (버튼)</button>
+  </section>
+
+  <section class="card result" id="result" aria-live="polite" hidden>
+    <h2 id="result-title"></h2>
+    <p id="result-text"></p>
+    <div id="commit-box" hidden>
+      <textarea id="commit" readonly aria-label="만들어진 커밋 메시지"></textarea>
+      <button type="button" class="btn ghost" id="copy">커밋 메시지 복사</button>
+    </div>
+    <button type="button" class="btn ghost" id="again">다시 도전</button>
+  </section>
+
+  <p class="best" id="best"></p>
+  <p class="foot">스페이스바·엔터로도 플레이돼요 (컴퓨터)</p>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  var LIMIT_MS = 10000;   // 제한 시간
+  var STEP = 4;           // 한 번 흔들 때 오르는 게이지(%)
+  var THRESH = 18;        // 흔들었다고 보는 가속도 변화량
+  var COOLDOWN = 110;     // 연속 인식 최소 간격(ms)
+
+  var $ = function (id) { return document.getElementById(id); };
+  var els = {
+    pct: $('pct'), time: $('time'), gauge: $('gauge'), fill: $('fill'),
+    status: $('status'), start: $('start'), tap: $('tap'),
+    result: $('result'), title: $('result-title'), text: $('result-text'),
+    commitBox: $('commit-box'), commit: $('commit'), copy: $('copy'),
+    again: $('again'), best: $('best')
+  };
+
+  var state = 'idle';     // idle | playing | done
+  var gauge = 0, shakes = 0, taps = 0;
+  var startAt = 0, raf = 0, lastCount = 0;
+  var last = null;        // 직전 가속도
+  var sensorSeen = false, sensorListening = false;
+
+  var sensorMsg = '';     // 센서를 못 쓰는 이유(게임이 시작돼도 계속 보여 줌)
+  function setStatus(msg) { els.status.textContent = msg; }
+  function note(msg) { sensorMsg = msg; setStatus(msg); }
+
+  /* ---------- 기록 (이 기기에만 저장) ---------- */
+  function loadBest() {
+    try { var v = parseFloat(localStorage.getItem('shake-best')); return isNaN(v) ? null : v; } catch (e) { return null; }
+  }
+  function saveBest(sec) {
+    try { localStorage.setItem('shake-best', String(sec)); } catch (e) { /* 저장이 막혀도 게임은 계속 */ }
+  }
+  function showBest() {
+    var b = loadBest();
+    els.best.textContent = b === null ? '' : '이 기기의 최고 기록: ' + b.toFixed(1) + '초';
+  }
+
+  /* ---------- 센서 ---------- */
+  function onMotion(e) {
+    var a = e.accelerationIncludingGravity;
+    if (!a || a.x == null || a.y == null || a.z == null) return;
+    sensorSeen = true;
+    var prev = last;
+    last = { x: a.x, y: a.y, z: a.z };
+    if (state !== 'playing' || !prev) return;
+    var delta = Math.abs(a.x - prev.x) + Math.abs(a.y - prev.y) + Math.abs(a.z - prev.z);
+    var now = performance.now();
+    if (delta > THRESH && now - lastCount > COOLDOWN) {
+      lastCount = now;
+      add('shake');
+    }
+  }
+
+  // iOS 는 버튼을 누른 그 순간에 권한을 물어봐야 해서 start 클릭 안에서 바로 부른다.
+  function enableSensor() {
+    if (sensorListening) return Promise.resolve(true);
+    var DME = window.DeviceMotionEvent;
+    if (!DME) {
+      note('이 기기는 흔들기 센서가 없어요. 아래 버튼으로 플레이하세요!');
+      return Promise.resolve(false);
+    }
+    function listen() {
+      window.addEventListener('devicemotion', onMotion);
+      sensorListening = true;
+      sensorMsg = '';
+      return true;
+    }
+    if (typeof DME.requestPermission === 'function') {
+      return DME.requestPermission().then(function (r) {
+        if (r === 'granted') return listen();
+        note('센서 권한이 없어서 아래 버튼으로 플레이해요!');
+        return false;
+      }).catch(function () {
+        note('센서를 켜지 못했어요. 아래 버튼으로 플레이하세요!');
+        return false;
+      });
+    }
+    return Promise.resolve(listen());
+  }
+
+  /* ---------- 게임 ---------- */
+  function render() {
+    els.pct.textContent = String(Math.round(gauge));
+    els.fill.style.width = gauge + '%';
+    els.gauge.setAttribute('aria-valuenow', String(Math.round(gauge)));
+  }
+
+  function add(kind) {
+    if (state !== 'playing') return;
+    gauge = Math.min(100, gauge + STEP);
+    if (kind === 'shake') shakes++; else taps++;
+    if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) { /* 지원 안 함 */ } }
+    els.gauge.classList.remove('bump');
+    void els.gauge.offsetWidth; // 애니메이션 다시 시작
+    els.gauge.classList.add('bump');
+    render();
+    if (gauge >= 100) finish(true);
+  }
+
+  function tick() {
+    if (state !== 'playing') return;
+    var left = LIMIT_MS - (performance.now() - startAt);
+    if (left <= 0) { els.time.textContent = '0.0'; finish(false); return; }
+    els.time.textContent = (left / 1000).toFixed(1);
+    els.time.classList.toggle('low', left < 3000);
+    raf = requestAnimationFrame(tick);
+  }
+
+  function pad(n) { return n < 10 ? '0' + n : String(n); }
+
+  function makeCommit(sec) {
+    var d = new Date();
+    var when = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    return [
+      'feat: 흔들기 챌린지 100% 달성 (' + sec.toFixed(1) + '초)',
+      '',
+      '- 게이지 100% 채움',
+      '- 흔들기 ' + shakes + '번, 버튼 ' + taps + '번',
+      '- ' + when
+    ].join('\n');
+  }
+
+  function finish(win) {
+    if (state !== 'playing') return;
+    state = 'done';
+    cancelAnimationFrame(raf);
+    var sec = (performance.now() - startAt) / 1000;
+    els.start.hidden = true;
+    els.tap.hidden = true;
+    els.result.hidden = false;
+    els.result.className = 'card result ' + (win ? 'win' : 'fail');
+    if (win) {
+      els.title.textContent = '🎉 성공! ' + sec.toFixed(1) + '초';
+      els.text.textContent = '아래 커밋 메시지가 만들어졌어요. 복사해서 커밋할 때 붙여 넣으세요.';
+      els.commit.value = makeCommit(sec);
+      els.commitBox.hidden = false;
+      var b = loadBest();
+      if (b === null || sec < b) saveBest(sec);
+    } else {
+      els.title.textContent = '⏱ 아쉬워요! ' + Math.round(gauge) + '%';
+      els.text.textContent = '시간이 끝났어요. 다시 도전해 볼까요?';
+      els.commitBox.hidden = true;
+    }
+    showBest();
+    els.again.focus();
+  }
+
+  function begin() {
+    state = 'playing';
+    gauge = 0; shakes = 0; taps = 0; lastCount = 0;
+    render();
+    els.time.textContent = (LIMIT_MS / 1000).toFixed(1);
+    els.time.classList.remove('low');
+    els.result.hidden = true;
+    els.start.hidden = true;
+    els.tap.hidden = false;
+    startAt = performance.now();
+    setStatus(sensorListening ? '폰을 힘차게 흔드세요!' : (sensorMsg || '버튼을 계속 눌러 보세요!'));
+    raf = requestAnimationFrame(tick);
+    setTimeout(function () {
+      if (state === 'playing' && sensorListening && !sensorSeen) {
+        setStatus('센서 신호가 없어요. 아래 버튼으로 플레이하세요!');
+      } else if (state === 'playing' && sensorSeen) {
+        setStatus('센서가 켜졌어요. 흔들거나 버튼을 누르세요!');
+      }
+    }, 1200);
+  }
+
+  function onStart() {
+    if (state === 'playing') return;
+    // 먼저 센서 권한을 묻고(iOS), 답과 상관없이 게임은 시작한다.
+    enableSensor().then(begin, begin);
+  }
+
+  /* ---------- 이벤트 ---------- */
+  els.start.addEventListener('click', onStart);
+  els.again.addEventListener('click', function () {
+    state = 'idle';
+    els.result.hidden = true;
+    els.start.hidden = false;
+    els.start.textContent = '시작하기';
+    gauge = 0; render();
+    els.time.textContent = (LIMIT_MS / 1000).toFixed(1);
+    els.time.classList.remove('low');
+    setStatus('준비되면 시작을 누르세요.');
+    els.start.focus();
+  });
+  // pointerdown 으로 받아서 터치 지연 없이 바로 반응
+  els.tap.addEventListener('pointerdown', function (e) { e.preventDefault(); add('tap'); });
+  els.tap.addEventListener('keydown', function (e) {
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); add('tap'); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (state === 'playing' && (e.key === ' ' || e.key === 'Enter') && e.target !== els.tap) {
+      e.preventDefault();
+      add('tap');
+    }
+  });
+
+  els.copy.addEventListener('click', function () {
+    var text = els.commit.value;
+    function fallback() {
+      els.commit.focus();
+      els.commit.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      els.copy.textContent = ok ? '복사했어요 ✓' : '글을 길게 눌러 직접 복사하세요';
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        els.copy.textContent = '복사했어요 ✓';
+      }, fallback);
+    } else {
+      fallback();
+    }
+    setTimeout(function () { els.copy.textContent = '커밋 메시지 복사'; }, 2500);
+  });
+
+  render();
+  showBest();
+})();
+</script>
+</body>
+</html>
